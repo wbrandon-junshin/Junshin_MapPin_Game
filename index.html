@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pin on the Map — Host (Admin) Screen</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #facc15;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    /* Splash Screen Overlay */
+    #splashScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 18px;
+    }
+
+    #splashScreen.hidden { display: none; }
+
+    .splash-card {
+      background: var(--surface);
+      border: 1px solid #334155;
+      border-radius: 20px;
+      padding: 32px 36px;
+      max-width: 560px;
+      width: 100%;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .splash-card h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .splash-card p {
+      color: var(--muted);
+      font-size: 0.96rem;
+      line-height: 1.45;
+    }
+
+    .qr-frame {
+      background: white;
+      padding: 14px;
+      border-radius: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .qr-frame img {
+      width: 240px;
+      height: 240px;
+      display: block;
+    }
+
+    .qr-url-row {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .qr-url-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid #475569;
+      color: var(--text);
+      border-radius: 9px;
+      padding: 8px 11px;
+      font-size: 0.85rem;
+    }
+
+    .splash-player-count {
+      background: #0ea5e922;
+      color: var(--accent);
+      border: 1px solid #0ea5e955;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    header {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      padding: 12px 18px;
+      border-radius: 14px;
+      border: 1px solid #334155;
+    }
+
+    .brand h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 0.82rem; color: var(--muted); }
+
+    .status-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-left: 8px;
+      background: #16a34a33;
+      color: #4ade80;
+      border: 1px solid #16a34a66;
+      text-transform: uppercase;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 15px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary { background: #0284c7; color: white; }
+    .btn-primary:hover:not(:disabled) { background: #0369a1; }
+
+    .btn-reveal { background: #16a34a; color: white; }
+    .btn-reveal:hover:not(:disabled) { background: #15803d; }
+
+    .btn-secondary { background: var(--surface-2); color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+
+    .btn-danger { background: #b91c1c; color: white; }
+    .btn-danger:hover:not(:disabled) { background: #991b1b; }
+
+    .category-select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+
+    .teams-bar {
+      width: 100%;
+      max-width: 1240px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+
+    .team-card {
+      background: var(--surface);
+      border: 2px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .team-card.has-pin {
+      border-color: var(--team-color);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--team-color) 28%, transparent);
+    }
+
+    .team-info { display: flex; align-items: center; gap: 10px; }
+    .team-dot {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--team-color); border: 2px solid white; flex-shrink: 0;
+    }
+    .team-name { font-weight: 700; font-size: 0.92rem; }
+    .team-status { font-size: 0.74rem; color: var(--muted); }
+    .team-score { font-size: 1.2rem; font-weight: 800; color: var(--gold); }
+
+    .active-question-banner {
+      width: 100%;
+      max-width: 1240px;
+      background: var(--surface);
+      border-left: 5px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .category-badge {
+      display: inline-block;
+      background: #0ea5e922;
+      color: var(--accent);
+      border: 1px solid #0ea5e955;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    .q-text { font-size: 1.05rem; font-weight: 600; }
+    .turn-hint { font-size: 0.85rem; color: var(--muted); }
+
+    .map-shell {
+      width: 100%;
+      max-width: 1240px;
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      background: #cfe8f3;
+      aspect-ratio: 16 / 9;
+      user-select: none;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.4);
+    }
+
+    .map-shell img {
+      width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none;
+    }
+
+    #linesLayer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 5;
+      animation: dropIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes dropIn {
+      from { transform: translate(-50%, -150%) scale(0.7); opacity: 0; }
+      to { transform: translate(-50%, -100%) scale(1); opacity: 1; }
+    }
+
+    .pin-label {
+      background: rgba(15, 23, 42, 0.92);
+      color: white;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      margin-bottom: 2px;
+      border: 1px solid rgba(255,255,255,0.22);
+    }
+
+    .pin-head {
+      width: 22px; height: 22px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 2.5px solid white;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+    }
+
+    .target-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 8;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .target-ring {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      border: 4px solid #ef4444;
+      background: rgba(250, 204, 21, 0.35);
+      box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.25);
+      animation: pulse 1.3s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.95); opacity: 1; }
+      70% { transform: scale(1.22); opacity: 0.75; }
+      100% { transform: scale(0.95); opacity: 1; }
+    }
+
+    .target-label {
+      margin-top: 6px;
+      background: #991b1b;
+      color: white;
+      font-weight: 800;
+      font-size: 0.78rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1.5px solid #fef08a;
+      white-space: nowrap;
+    }
+
+    .results-panel {
+      width: 100%;
+      max-width: 1240px;
+      background: var(--surface);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: none;
+    }
+
+    .results-panel.show { display: block; }
+    .results-panel h3 { font-size: 1rem; margin-bottom: 8px; color: var(--gold); }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .result-item {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-left: 4px solid var(--team-color);
+    }
+
+    .winner-tag {
+      background: #facc15;
+      color: #0f172a;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid #475569;
+      border-radius: 16px;
+      max-width: 620px;
+      width: 100%;
+      padding: 26px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+
+    .modal h2 { font-size: 1.55rem; margin: 10px 0 12px; line-height: 1.35; }
+    .modal p { color: var(--muted); font-size: 0.94rem; margin-bottom: 18px; }
+  </style>
+</head>
+<body>
+  <!-- Splash Screen with QR Code -->
+  <div id="splashScreen">
+    <div class="splash-card">
+      <h1>Pin on the Map</h1>
+      <p>Scan this QR code on your tablet or phone to join the game!</p>
+      <div class="qr-frame">
+        <img id="qrImage" alt="QR Code to join student page" />
+      </div>
+      <div class="qr-url-row">
+        <input type="text" id="studentUrlInput" aria-label="Student page URL" />
+        <button id="updateQrBtn" class="btn-secondary">Update QR</button>
+      </div>
+      <div class="splash-player-count" id="splashPlayerCount">0 players joined</div>
+      <button id="startGameBtn" class="btn-primary" style="width:100%; padding:13px; font-size:1.05rem;">Enter Game Map</button>
+    </div>
+  </div>
+
+  <header>
+    <div class="brand">
+      <h1>Pin on the Map — Host Screen <span class="status-pill" id="gameStatusPill">IDLE</span></h1>
+      <p>Firebase Realtime Database Admin Controller</p>
+    </div>
+    <div class="controls">
+      <select id="categoryFilter" class="category-select" title="Filter by category">
+        <option value="All">All Categories</option>
+        <option value="Geography">Geography</option>
+        <option value="Pop Culture">Pop Culture</option>
+        <option value="Food & Origins">Food & Origins</option>
+        <option value="History & Science">History & Science</option>
+      </select>
+      <button id="showQrBtn" class="btn-secondary">Show QR</button>
+      <button id="openQuestionBtn" class="btn-primary">Trivia Question</button>
+      <button id="revealBtn" class="btn-reveal" disabled>Reveal Answer</button>
+      <button id="clearPinsBtn" class="btn-secondary">Clear Pins</button>
+      <button id="resetScoresBtn" class="btn-danger">Reset Game</button>
+    </div>
+  </header>
+
+  <section class="teams-bar" id="teamsBar"></section>
+
+  <section class="active-question-banner">
+    <div>
+      <span class="category-badge" id="bannerCategory">Ready</span>
+      <div class="q-text" id="bannerQuestion">Click "Trivia Question" to push a question to all student screens.</div>
+    </div>
+    <div class="turn-hint" id="workflowHint">Flow: <strong>Clear Pins</strong> → <strong>Trivia Question</strong> → <strong>Reveal Answer</strong></div>
+  </section>
+
+  <main class="map-shell" id="mapShell">
+    <img src="Map.jpeg" alt="World Map" id="mapImg" draggable="false" />
+    <svg id="linesLayer" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+  </main>
+
+  <section class="results-panel" id="resultsPanel">
+    <h3 id="resultsHeadline">Round Results</h3>
+    <div class="results-grid" id="resultsGrid"></div>
+    <p style="margin-top:10px; font-size:0.84rem; color:#94a3b8;" id="factNote"></p>
+  </section>
+
+  <!-- Question Modal -->
+  <div class="modal-backdrop" id="questionModal">
+    <div class="modal">
+      <span class="category-badge" id="modalCategory">Category</span>
+      <h2 id="modalQuestion">Question goes here?</h2>
+      <p>This question has been pushed to all student tablets. Close this modal to watch their pins drop on the map.</p>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button id="closeModalBtn" class="btn-primary">View Map & Pins</button>
+        <button id="skipQuestionBtn" class="btn-secondary">Different Question</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAM174KX3SNOxPvJQEGumdxICYfSlwdUq0",
+      authDomain: "junshin-english-club.firebaseapp.com",
+      databaseURL: "https://junshin-english-club-default-rtdb.firebaseio.com",
+      projectId: "junshin-english-club",
+      storageBucket: "junshin-english-club.firebasestorage.app",
+      messagingSenderId: "68208476343",
+      appId: "1:68208476343:web:15f6515d8d491f23410d32"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const gameRef = ref(db, "pin_map_game");
+    const stateRef = ref(db, "pin_map_game/state");
+    const pinsRef = ref(db, "pin_map_game/pins");
+    const scoresRef = ref(db, "pin_map_game/scores");
+    const playersRef = ref(db, "pin_map_game/players");
+
+    const TEAMS = [
+      { id: "red", name: "Red Team", color: "#ef4444" },
+      { id: "blue", name: "Blue Team", color: "#3b82f6" },
+      { id: "green", name: "Green Team", color: "#22c55e" },
+      { id: "yellow", name: "Yellow Team", color: "#f59e0b" }
+    ];
+
+    const QUESTIONS = [
+      {
+        category: "Geography",
+        question: "Where is Rio de Janeiro, home of the Christ the Redeemer statue?",
+        answer: "Rio de Janeiro, Brazil",
+        fact: "Rio de Janeiro sits on Brazil's southeastern Atlantic coast at roughly 22.9° S, 43.2° W.",
+        lat: -22.9068,
+        lon: -43.1729
+      },
+      {
+        category: "Geography",
+        question: "Where are the Great Pyramids of Giza located?",
+        answer: "Giza (Cairo), Egypt",
+        fact: "The Great Pyramid of Giza is the oldest of the Seven Wonders of the Ancient World.",
+        lat: 29.9792,
+        lon: 31.1342
+      },
+      {
+        category: "Pop Culture",
+        question: "Where is the headquarters of Nintendo located?",
+        answer: "Kyoto, Japan",
+        fact: "Nintendo was founded in Kyoto in 1889 as a playing-card company before becoming a gaming giant.",
+        lat: 35.0116,
+        lon: 135.7681
+      },
+      {
+        category: "Pop Culture",
+        question: "Where is the iconic Hollywood Sign located?",
+        answer: "Los Angeles, USA",
+        fact: "Built in 1923 as a real-estate advertisement, it originally read 'Hollywoodland.'",
+        lat: 34.1341,
+        lon: -118.3215
+      },
+      {
+        category: "Food & Origins",
+        question: "Which city is credited as the origin of the modern croissant (via the kipferl)?",
+        answer: "Vienna, Austria",
+        fact: "Although famously French today, the crescent-shaped pastry evolved from the Austrian kipferl.",
+        lat: 48.2082,
+        lon: 16.3738
+      },
+      {
+        category: "Food & Origins",
+        question: "Where was Neapolitan pizza first created?",
+        answer: "Naples, Italy",
+        fact: "Pizza Margherita was famously created in Naples in 1889 in honor of Queen Margherita.",
+        lat: 40.8518,
+        lon: 14.2681
+      },
+      {
+        category: "History & Science",
+        question: "Where is the Sydney Opera House located?",
+        answer: "Sydney, Australia",
+        fact: "Designed by Danish architect Jørn Utzon, it opened in 1973 and is a UNESCO World Heritage Site.",
+        lat: -33.8568,
+        lon: 151.2153
+      },
+      {
+        category: "History & Science",
+        question: "Where is the ancient Incan citadel of Machu Picchu?",
+        answer: "Cusco Region, Peru",
+        fact: "Built in the 15th century, Machu Picchu sits 2,430 meters (7,970 ft) above sea level in the Andes.",
+        lat: -13.1631,
+        lon: -72.5450
+      }
+    ];
+
+    let usedIndices = new Set();
+    let currentState = { status: "idle", question: null, winnerTeamId: null, standings: [] };
+    let currentPins = {};
+    let currentScores = { red: 0, blue: 0, green: 0, yellow: 0 };
+    let currentPlayers = {};
+
+    // Splash Screen / QR Setup
+    const splashScreen = document.getElementById("splashScreen");
+    const qrImage = document.getElementById("qrImage");
+    const studentUrlInput = document.getElementById("studentUrlInput");
+    const updateQrBtn = document.getElementById("updateQrBtn");
+    const splashPlayerCount = document.getElementById("splashPlayerCount");
+    const startGameBtn = document.getElementById("startGameBtn");
+    const showQrBtn = document.getElementById("showQrBtn");
+
+    function setQrUrl(url) {
+      const clean = url.trim();
+      if (!clean) return;
+      qrImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent(clean)}`;
+    }
+
+    // Default to student.html in the same folder as admin.html
+    const defaultStudentUrl = new URL("student.html", window.location.href).href;
+    studentUrlInput.value = defaultStudentUrl;
+    setQrUrl(defaultStudentUrl);
+
+    updateQrBtn.addEventListener("click", () => setQrUrl(studentUrlInput.value));
+    startGameBtn.addEventListener("click", () => splashScreen.classList.add("hidden"));
+    showQrBtn.addEventListener("click", () => splashScreen.classList.remove("hidden"));
+
+    const gameStatusPill = document.getElementById("gameStatusPill");
+    const categoryFilter = document.getElementById("categoryFilter");
+    const openQuestionBtn = document.getElementById("openQuestionBtn");
+    const revealBtn = document.getElementById("revealBtn");
+    const clearPinsBtn = document.getElementById("clearPinsBtn");
+    const resetScoresBtn = document.getElementById("resetScoresBtn");
+    const teamsBar = document.getElementById("teamsBar");
+    const bannerCategory = document.getElementById("bannerCategory");
+    const bannerQuestion = document.getElementById("bannerQuestion");
+    const mapShell = document.getElementById("mapShell");
+    const linesLayer = document.getElementById("linesLayer");
+    const resultsPanel = document.getElementById("resultsPanel");
+    const resultsHeadline = document.getElementById("resultsHeadline");
+    const resultsGrid = document.getElementById("resultsGrid");
+    const factNote = document.getElementById("factNote");
+    const questionModal = document.getElementById("questionModal");
+    const modalCategory = document.getElementById("modalCategory");
+    const modalQuestion = document.getElementById("modalQuestion");
+    const closeModalBtn = document.getElementById("closeModalBtn");
+    const skipQuestionBtn = document.getElementById("skipQuestionBtn");
+
+    function latLonToXY(lat, lon) {
+      return {
+        x: ((lon + 180) / 360) * 100,
+        y: ((90 - lat) / 180) * 100
+      };
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function pickQuestion() {
+      const cat = categoryFilter.value;
+      const pool = QUESTIONS.map((q, i) => ({ q, i }))
+        .filter(({ q }) => cat === "All" || q.category === cat);
+      let available = pool.filter(({ i }) => !usedIndices.has(i));
+      if (available.length === 0) {
+        pool.forEach(({ i }) => usedIndices.delete(i));
+        available = pool;
+      }
+      const chosen = available[Math.floor(Math.random() * available.length)];
+      usedIndices.add(chosen.i);
+      return chosen.q;
+    }
+
+    function renderTeams() {
+      teamsBar.innerHTML = "";
+      TEAMS.forEach(team => {
+        const pin = currentPins[team.id];
+        const playerNames = Object.values(currentPlayers)
+          .filter(p => p.teamId === team.id)
+          .map(p => p.name);
+        const card = document.createElement("div");
+        card.className = "team-card" + (pin ? " has-pin" : "");
+        card.style.setProperty("--team-color", team.color);
+        card.innerHTML = `
+          <div class="team-info">
+            <span class="team-dot"></span>
+            <div>
+              <div class="team-name">${team.name}</div>
+              <div class="team-status">${pin ? `Pin placed (${pin.playerName || "team"})` : (playerNames.length ? `Joined: ${playerNames.join(", ")}` : "Waiting for players")}</div>
+            </div>
+          </div>
+          <div class="team-score">${currentScores[team.id] || 0}</div>
+        `;
+        teamsBar.appendChild(card);
+      });
+    }
+
+    function renderMap() {
+      mapShell.querySelectorAll(".pin, .target-pin").forEach(el => el.remove());
+      linesLayer.innerHTML = "";
+
+      Object.entries(currentPins).forEach(([teamId, p]) => {
+        const team = TEAMS.find(t => t.id === teamId);
+        if (!team) return;
+        const pinEl = document.createElement("div");
+        pinEl.className = "pin";
+        pinEl.style.left = `${p.x}%`;
+        pinEl.style.top = `${p.y}%`;
+        pinEl.innerHTML = `
+          <div class="pin-label">${team.name}</div>
+          <div class="pin-head" style="background:${team.color}"></div>
+        `;
+        mapShell.appendChild(pinEl);
+      });
+
+      if (currentState.status === "revealed" && currentState.question) {
+        const target = latLonToXY(currentState.question.lat, currentState.question.lon);
+        const tEl = document.createElement("div");
+        tEl.className = "target-pin";
+        tEl.style.left = `${target.x}%`;
+        tEl.style.top = `${target.y}%`;
+        tEl.innerHTML = `
+          <div class="target-ring"></div>
+          <div class="target-label">★ ${currentState.question.answer}</div>
+        `;
+        mapShell.appendChild(tEl);
+
+        Object.entries(currentPins).forEach(([teamId, p]) => {
+          const team = TEAMS.find(t => t.id === teamId);
+          if (!team) return;
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("x1", p.x);
+          line.setAttribute("y1", p.y);
+          line.setAttribute("x2", target.x);
+          line.setAttribute("y2", target.y);
+          line.setAttribute("stroke", team.color);
+          line.setAttribute("stroke-width", "0.45");
+          line.setAttribute("stroke-dasharray", "1.2 0.8");
+          linesLayer.appendChild(line);
+        });
+      }
+    }
+
+    function updateControls() {
+      const status = currentState.status || "idle";
+      gameStatusPill.textContent = status.toUpperCase();
+
+      // Enforce order: Clear Pins -> Trivia Question -> Reveal Answer
+      if (status === "revealed") {
+        openQuestionBtn.disabled = true; // locked until Clear Pins
+        revealBtn.disabled = true;
+        clearPinsBtn.disabled = false;
+      } else if (status === "question") {
+        openQuestionBtn.disabled = true;
+        revealBtn.disabled = Object.keys(currentPins).length === 0;
+        clearPinsBtn.disabled = false;
+      } else {
+        openQuestionBtn.disabled = false;
+        revealBtn.disabled = true;
+        clearPinsBtn.disabled = false;
+      }
+
+      if (currentState.question) {
+        bannerCategory.textContent = currentState.question.category;
+        bannerQuestion.textContent = currentState.question.question;
+      } else {
+        bannerCategory.textContent = "Ready";
+        bannerQuestion.textContent = 'Click "Trivia Question" to push a question to all student screens.';
+      }
+
+      if (status === "revealed" && currentState.standings && currentState.standings.length > 0) {
+        const w = currentState.standings[0];
+        resultsHeadline.textContent = `Winner: ${w.name} (${w.dist.toLocaleString()} km away)! Target: ${currentState.question.answer}`;
+        resultsGrid.innerHTML = currentState.standings
+          .map((s, idx) => `
+            <div class="result-item" style="--team-color:${s.color}">
+              <div>
+                <strong>${s.name}</strong>
+                ${idx === 0 ? '<span class="winner-tag">+1 PT</span>' : ''}
+              </div>
+              <span>${s.dist.toLocaleString()} km</span>
+            </div>
+          `).join("");
+        factNote.textContent = currentState.question.fact || "";
+        resultsPanel.classList.add("show");
+      } else {
+        resultsPanel.classList.remove("show");
+      }
+    }
+
+    async function pushNewQuestion() {
+      const q = pickQuestion();
+      await remove(pinsRef);
+      await set(stateRef, {
+        status: "question",
+        question: q,
+        winnerTeamId: null,
+        standings: [],
+        updatedAt: Date.now()
+      });
+      modalCategory.textContent = q.category;
+      modalQuestion.textContent = q.question;
+      questionModal.classList.add("open");
+    }
+
+    openQuestionBtn.addEventListener("click", pushNewQuestion);
+    skipQuestionBtn.addEventListener("click", pushNewQuestion);
+    closeModalBtn.addEventListener("click", () => questionModal.classList.remove("open"));
+
+    revealBtn.addEventListener("click", async () => {
+      if (!currentState.question || Object.keys(currentPins).length === 0) return;
+
+      const standings = Object.entries(currentPins)
+        .map(([teamId, p]) => {
+          const team = TEAMS.find(t => t.id === teamId);
+          const dist = Math.round(haversineKm(p.lat, p.lon, currentState.question.lat, currentState.question.lon));
+          return { teamId, name: team.name, color: team.color, dist };
+        })
+        .sort((a, b) => a.dist - b.dist);
+
+      const winner = standings[0];
+      const newScore = (currentScores[winner.teamId] || 0) + 1;
+      await update(scoresRef, { [winner.teamId]: newScore });
+
+      await update(stateRef, {
+        status: "revealed",
+        winnerTeamId: winner.teamId,
+        standings,
+        updatedAt: Date.now()
+      });
+    });
+
+    clearPinsBtn.addEventListener("click", async () => {
+      await remove(pinsRef);
+      await set(stateRef, {
+        status: "idle",
+        question: null,
+        winnerTeamId: null,
+        standings: [],
+        updatedAt: Date.now()
+      });
+    });
+
+    resetScoresBtn.addEventListener("click", async () => {
+      if (!confirm("Reset all scores, pins, and players?")) return;
+      await set(scoresRef, { red: 0, blue: 0, green: 0, yellow: 0 });
+      await remove(pinsRef);
+      await remove(playersRef);
+      await set(stateRef, {
+        status: "idle",
+        question: null,
+        winnerTeamId: null,
+        standings: [],
+        updatedAt: Date.now()
+      });
+    });
+
+    // Firebase Listeners
+    onValue(stateRef, (snap) => {
+      currentState = snap.val() || { status: "idle", question: null, winnerTeamId: null, standings: [] };
+      updateControls();
+      renderMap();
+    });
+
+    onValue(pinsRef, (snap) => {
+      currentPins = snap.val() || {};
+      renderTeams();
+      renderMap();
+      updateControls();
+    });
+
+    onValue(scoresRef, (snap) => {
+      currentScores = snap.val() || { red: 0, blue: 0, green: 0, yellow: 0 };
+      renderTeams();
+    });
+
+    onValue(playersRef, (snap) => {
+      currentPlayers = snap.val() || {};
+      const count = Object.keys(currentPlayers).length;
+      splashPlayerCount.textContent = `${count} ${count === 1 ? "player" : "players"} joined`;
+      renderTeams();
+    });
+
+    // Initialize default scores if empty
+    onValue(gameRef, (snap) => {
+      if (!snap.exists()) {
+        set(scoresRef, { red: 0, blue: 0, green: 0, yellow: 0 });
+        set(stateRef, { status: "idle", question: null, winnerTeamId: null, standings: [], updatedAt: Date.now() });
+      }
+    }, { onlyOnce: true });
+  </script>
+</body>
+</html>
