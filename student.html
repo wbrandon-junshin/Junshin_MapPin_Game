@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pin on the Map — Student Controller</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #facc15;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 12px;
+      overflow-x: hidden;
+    }
+
+    /* Full-screen Vignettes for Win / Lose */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    #vignette.win {
+      opacity: 1;
+      box-shadow: inset 0 0 110px 38px rgba(34, 197, 94, 0.85);
+    }
+
+    #vignette.lose {
+      opacity: 1;
+      box-shadow: inset 0 0 110px 38px rgba(239, 68, 68, 0.85);
+    }
+
+    /* Join Screen */
+    #joinScreen {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 8vh;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+
+    #joinScreen h1 { font-size: 1.45rem; text-align: center; }
+    #joinScreen p { font-size: 0.88rem; color: var(--muted); text-align: center; }
+
+    label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: var(--bg);
+      color: white;
+      font-size: 1rem;
+    }
+
+    .team-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .team-choice {
+      padding: 12px;
+      border-radius: 10px;
+      border: 2px solid #334155;
+      background: var(--bg);
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .team-choice.selected {
+      border-color: var(--team-color);
+      background: color-mix(in srgb, var(--team-color) 20%, var(--bg));
+    }
+
+    .dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--team-color); border: 2px solid white;
+    }
+
+    button.primary {
+      background: #0284c7;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Game Screen */
+    #gameScreen {
+      width: 100%;
+      max-width: 1000px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .top-bar {
+      background: var(--surface);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .lock-banner {
+      background: var(--surface);
+      border-left: 5px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .lock-banner.locked {
+      border-left-color: #f59e0b;
+      color: #fde68a;
+    }
+
+    .map-shell {
+      width: 100%;
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      background: #cfe8f3;
+      aspect-ratio: 16 / 9;
+      touch-action: manipulation;
+      cursor: crosshair;
+    }
+
+    .map-shell.locked {
+      cursor: not-allowed;
+      filter: grayscale(0.25) brightness(0.88);
+    }
+
+    .map-shell img {
+      width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none;
+    }
+
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 5;
+    }
+
+    .pin-label {
+      background: rgba(15, 23, 42, 0.92);
+      color: white;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+
+    .pin-head {
+      width: 20px; height: 20px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 2px solid white;
+    }
+
+    .target-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 8;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .target-ring {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      border: 4px solid #ef4444;
+      background: rgba(250, 204, 21, 0.35);
+    }
+
+    .target-label {
+      margin-top: 4px;
+      background: #991b1b;
+      color: white;
+      font-weight: 800;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid #fef08a;
+      white-space: nowrap;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 60;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid #475569;
+      border-radius: 16px;
+      max-width: 480px;
+      width: 100%;
+      padding: 22px;
+      text-align: center;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.65);
+    }
+
+    .category-badge {
+      display: inline-block;
+      background: #0ea5e922;
+      color: var(--accent);
+      border: 1px solid #0ea5e955;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .modal h2 { font-size: 1.35rem; margin-bottom: 10px; }
+    .modal p { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <div id="vignette"></div>
+
+  <!-- Join Screen -->
+  <section id="joinScreen">
+    <h1>Pin on the Map</h1>
+    <p>Enter your name and choose your team to join the game.</p>
+    <div>
+      <label for="playerNameInput">Your Name</label>
+      <input type="text" id="playerNameInput" placeholder="e.g., Alex" maxlength="20" />
+    </div>
+    <div>
+      <label>Choose Your Team</label>
+      <div class="team-grid" id="teamGrid" style="margin-top:6px;"></div>
+    </div>
+    <button class="primary" id="joinBtn" disabled>Join Game</button>
+  </section>
+
+  <!-- Game Screen -->
+  <section id="gameScreen">
+    <div class="top-bar">
+      <div class="badge" id="playerBadge"></div>
+      <div style="font-size:0.85rem; color:var(--muted);" id="roundStatusText">Waiting for host...</div>
+    </div>
+    <div class="lock-banner locked" id="statusBanner">Waiting for the teacher to start a question...</div>
+    <main class="map-shell locked" id="mapShell">
+      <img src="Map.jpeg" alt="World Map" id="mapImg" draggable="false" />
+    </main>
+  </section>
+
+  <!-- Question Modal -->
+  <div class="modal-backdrop" id="questionModal">
+    <div class="modal">
+      <span class="category-badge" id="modalCategory">Category</span>
+      <h2 id="modalQuestion">Question goes here?</h2>
+      <p>Tap "Place My Pin" to close this modal and tap the map to drop your team's pin.</p>
+      <button class="primary" id="dismissModalBtn">Place My Pin</button>
+    </div>
+  </div>
+
+  <!-- Reveal Result Modal -->
+  <div class="modal-backdrop" id="revealModal">
+    <div class="modal">
+      <span class="category-badge" id="revealBadge">Result</span>
+      <h2 id="revealTitle">Answer Revealed!</h2>
+      <p id="revealDetails"></p>
+      <button class="primary" id="closeRevealBtn">Close</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAM174KX3SNOxPvJQEGumdxICYfSlwdUq0",
+      authDomain: "junshin-english-club.firebaseapp.com",
+      databaseURL: "https://junshin-english-club-default-rtdb.firebaseio.com",
+      projectId: "junshin-english-club",
+      storageBucket: "junshin-english-club.firebasestorage.app",
+      messagingSenderId: "68208476343",
+      appId: "1:68208476343:web:15f6515d8d491f23410d32"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const stateRef = ref(db, "pin_map_game/state");
+    const pinsRef = ref(db, "pin_map_game/pins");
+    const playersRef = ref(db, "pin_map_game/players");
+
+    const TEAMS = [
+      { id: "red", name: "Red Team", color: "#ef4444" },
+      { id: "blue", name: "Blue Team", color: "#3b82f6" },
+      { id: "green", name: "Green Team", color: "#22c55e" },
+      { id: "yellow", name: "Yellow Team", color: "#f59e0b" }
+    ];
+
+    let selectedTeam = null;
+    let playerName = "";
+    let myTeam = null;
+    let joined = false;
+    let lastUpdatedAt = 0;
+    let currentState = { status: "idle", question: null, winnerTeamId: null, standings: [] };
+    let currentPins = {};
+
+    // Web Audio API Synthesizers (no external MP3 needed!)
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playWinChime() {
+      try {
+        const ctx = getAudioCtx();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.11);
+          gain.gain.setValueAtTime(0.22, ctx.currentTime + i * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.11 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.11);
+          osc.stop(ctx.currentTime + i * 0.11 + 0.46);
+        });
+      } catch (e) {}
+    }
+
+    function playSadHorn() {
+      try {
+        const ctx = getAudioCtx();
+        const steps = [
+          { f: 392.00, t: 0.00, d: 0.28 },
+          { f: 369.99, t: 0.30, d: 0.28 },
+          { f: 349.23, t: 0.60, d: 0.28 },
+          { f: 329.63, t: 0.90, d: 0.85 }
+        ];
+        steps.forEach((s, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sawtooth";
+          const start = ctx.currentTime + s.t;
+          osc.frequency.setValueAtTime(s.f, start);
+          if (idx === steps.length - 1) {
+            osc.frequency.linearRampToValueAtTime(s.f * 0.88, start + s.d);
+          }
+          const filter = ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(1100, start);
+          gain.gain.setValueAtTime(0.16, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + s.d);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + s.d + 0.02);
+        });
+      } catch (e) {}
+    }
+
+    const joinScreen = document.getElementById("joinScreen");
+    const gameScreen = document.getElementById("gameScreen");
+    const playerNameInput = document.getElementById("playerNameInput");
+    const teamGrid = document.getElementById("teamGrid");
+    const joinBtn = document.getElementById("joinBtn");
+    const playerBadge = document.getElementById("playerBadge");
+    const roundStatusText = document.getElementById("roundStatusText");
+    const statusBanner = document.getElementById("statusBanner");
+    const mapShell = document.getElementById("mapShell");
+    const vignette = document.getElementById("vignette");
+    const questionModal = document.getElementById("questionModal");
+    const modalCategory = document.getElementById("modalCategory");
+    const modalQuestion = document.getElementById("modalQuestion");
+    const dismissModalBtn = document.getElementById("dismissModalBtn");
+    const revealModal = document.getElementById("revealModal");
+    const revealBadge = document.getElementById("revealBadge");
+    const revealTitle = document.getElementById("revealTitle");
+    const revealDetails = document.getElementById("revealDetails");
+    const closeRevealBtn = document.getElementById("closeRevealBtn");
+
+    function updateJoinBtn() {
+      joinBtn.disabled = !(playerNameInput.value.trim().length > 0 && selectedTeam);
+    }
+
+    TEAMS.forEach(team => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "team-choice";
+      btn.style.setProperty("--team-color", team.color);
+      btn.innerHTML = `<span class="dot"></span><span>${team.name}</span>`;
+      btn.addEventListener("click", () => {
+        selectedTeam = team;
+        teamGrid.querySelectorAll(".team-choice").forEach(el => el.classList.remove("selected"));
+        btn.classList.add("selected");
+        updateJoinBtn();
+      });
+      teamGrid.appendChild(btn);
+    });
+
+    playerNameInput.addEventListener("input", updateJoinBtn);
+
+    joinBtn.addEventListener("click", async () => {
+      playerName = playerNameInput.value.trim();
+      myTeam = selectedTeam;
+      if (!playerName || !myTeam) return;
+
+      getAudioCtx();
+
+      await push(playersRef, {
+        name: playerName,
+        teamId: myTeam.id,
+        teamName: myTeam.name,
+        joinedAt: Date.now()
+      });
+
+      joined = true;
+      joinScreen.style.display = "none";
+      gameScreen.style.display = "flex";
+      playerBadge.innerHTML = `<span class="dot" style="--team-color:${myTeam.color}"></span> ${playerName} (${myTeam.name})`;
+      syncUI(true);
+    });
+
+    dismissModalBtn.addEventListener("click", () => questionModal.classList.remove("open"));
+    closeRevealBtn.addEventListener("click", () => revealModal.classList.remove("open"));
+
+    function xyToLatLon(x, y) {
+      return {
+        lon: (x / 100) * 360 - 180,
+        lat: 90 - (y / 100) * 180
+      };
+    }
+
+    function latLonToXY(lat, lon) {
+      return {
+        x: ((lon + 180) / 360) * 100,
+        y: ((90 - lat) / 180) * 100
+      };
+    }
+
+    function renderMap() {
+      mapShell.querySelectorAll(".pin, .target-pin").forEach(el => el.remove());
+
+      Object.entries(currentPins).forEach(([teamId, p]) => {
+        if (currentState.status !== "revealed" && myTeam && teamId !== myTeam.id) return;
+        const team = TEAMS.find(t => t.id === teamId);
+        if (!team) return;
+        const pinEl = document.createElement("div");
+        pinEl.className = "pin";
+        pinEl.style.left = `${p.x}%`;
+        pinEl.style.top = `${p.y}%`;
+        pinEl.innerHTML = `
+          <div class="pin-label">${team.name}</div>
+          <div class="pin-head" style="background:${team.color}"></div>
+        `;
+        mapShell.appendChild(pinEl);
+      });
+
+      if (currentState.status === "revealed" && currentState.question) {
+        const target = latLonToXY(currentState.question.lat, currentState.question.lon);
+        const tEl = document.createElement("div");
+        tEl.className = "target-pin";
+        tEl.style.left = `${target.x}%`;
+        tEl.style.top = `${target.y}%`;
+        tEl.innerHTML = `
+          <div class="target-ring"></div>
+          <div class="target-label">★ ${currentState.question.answer}</div>
+        `;
+        mapShell.appendChild(tEl);
+      }
+    }
+
+    function syncUI(initial = false) {
+      if (!joined) return;
+      const status = currentState.status || "idle";
+      const isNewEvent = currentState.updatedAt && currentState.updatedAt !== lastUpdatedAt;
+      if (isNewEvent) lastUpdatedAt = currentState.updatedAt;
+
+      if (status === "question") {
+        vignette.className = "";
+        revealModal.classList.remove("open");
+        mapShell.classList.remove("locked");
+        statusBanner.classList.remove("locked");
+        statusBanner.textContent = currentState.question ? currentState.question.question : "Place your pin!";
+        roundStatusText.textContent = "Pin placement unlocked";
+        if (isNewEvent && !initial) {
+          modalCategory.textContent = currentState.question.category;
+          modalQuestion.textContent = currentState.question.question;
+          questionModal.classList.add("open");
+        }
+      } else if (status === "revealed") {
+        questionModal.classList.remove("open");
+        mapShell.classList.add("locked");
+        statusBanner.classList.add("locked");
+        statusBanner.textContent = `Answer: ${currentState.question?.answer || ""} — Waiting for teacher to Clear Pins...`;
+        roundStatusText.textContent = "Locked until next round";
+
+        const isWinner = currentState.winnerTeamId === myTeam.id;
+        vignette.className = isWinner ? "win" : "lose";
+
+        if (isNewEvent && !initial) {
+          if (isWinner) {
+            playWinChime();
+            revealBadge.textContent = "WINNER!";
+            revealTitle.textContent = "Your team was closest!";
+          } else {
+            playSadHorn();
+            revealBadge.textContent = "ROUND OVER";
+            revealTitle.textContent = "Not quite this time!";
+          }
+          revealDetails.textContent = `Correct location: ${currentState.question?.answer || ""}.`;
+          revealModal.classList.add("open");
+        }
+      } else {
+        vignette.className = "";
+        questionModal.classList.remove("open");
+        revealModal.classList.remove("open");
+        mapShell.classList.add("locked");
+        statusBanner.classList.add("locked");
+        statusBanner.textContent = "Board cleared — waiting for the teacher to push a Trivia Question...";
+        roundStatusText.textContent = "Locked";
+      }
+
+      renderMap();
+    }
+
+    mapShell.addEventListener("click", async (e) => {
+      if (!joined || currentState.status !== "question" || !myTeam) return;
+      const rect = mapShell.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      const { lat, lon } = xyToLatLon(x, y);
+
+      await set(ref(db, `pin_map_game/pins/${myTeam.id}`), {
+        x, y, lat, lon,
+        playerName,
+        teamId: myTeam.id,
+        updatedAt: Date.now()
+      });
+    });
+
+    onValue(stateRef, (snap) => {
+      currentState = snap.val() || { status: "idle", question: null, winnerTeamId: null, standings: [] };
+      syncUI();
+    });
+
+    onValue(pinsRef, (snap) => {
+      currentPins = snap.val() || {};
+      renderMap();
+    });
+  </script>
+</body>
+</html>
