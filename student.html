@@ -315,6 +315,7 @@
 
     <!-- AUDIO TEST CONTROL: REMOVE THIS ENTIRE BLOCK WHEN FINISHED TESTING. -->
     <div id="audioTestPanel" style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:8px; background:#1e293b; border:1px dashed #64748b; border-radius:10px;">
+      <button type="button" class="primary" id="enableAudioBtn" style="padding:8px 14px; font-size:0.88rem;">Enable Audio</button>
       <button type="button" class="primary" id="testAudioBtn" style="padding:8px 14px; font-size:0.88rem;">Test Win / Lose Sounds</button>
       <span id="audioStatus" style="font-size:0.78rem; color:#cbd5e1;">Audio: preparing...</span>
     </div>
@@ -612,17 +613,71 @@
     dismissModalBtn.addEventListener("click", () => questionModal.classList.remove("open"));
     closeRevealBtn.addEventListener("click", () => revealModal.classList.remove("open"));
 
-    // AUDIO TEST FUNCTION: COMMENT OUT THIS LISTENER (AND THE HTML BLOCK ABOVE) AFTER TESTING.
-    document.getElementById("testAudioBtn").addEventListener("click", async () => {
+    // iPad/iPhone audio unlock: resume the AudioContext AND start a tone
+    // synchronously inside this button's tap, before any await or network work.
+    document.getElementById("enableAudioBtn").addEventListener("click", () => {
       try {
-        await unlockAudio();
-        await loadResultSounds();
-        setAudioStatus("playing test sounds");
-        playResultSound("win");
-        window.setTimeout(() => playResultSound("lose"), 1900);
+        const ctx = getAudioCtx();
+        const resumePromise = ctx.resume();
+
+        // Start a short, quiet tone immediately within the trusted user gesture.
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.34);
+
+        setAudioStatus(`enable tapped; AudioContext: ${ctx.state}`);
+        Promise.resolve(resumePromise).then(() => {
+          setAudioStatus(`AudioContext: ${ctx.state}`);
+          if (ctx.state === "running") loadResultSounds();
+        }).catch(error => {
+          console.error("iPad audio unlock failed:", error);
+          setAudioStatus(`unlock failed (${ctx.state})`, true);
+        });
+      } catch (error) {
+        console.error("Enable Audio failed:", error);
+        setAudioStatus(`audio error: ${error.message}`, true);
+      }
+    });
+
+    // AUDIO TEST FUNCTION: COMMENT OUT THIS LISTENER (AND THE HTML BLOCK ABOVE) AFTER TESTING.
+    // The first test tone is also started synchronously from the button tap.
+    document.getElementById("testAudioBtn").addEventListener("click", () => {
+      try {
+        const ctx = getAudioCtx();
+        const resumePromise = ctx.resume();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.56);
+        setAudioStatus(`test tapped; AudioContext: ${ctx.state}`);
+
+        Promise.resolve(resumePromise).then(async () => {
+          setAudioStatus(`testing; AudioContext: ${ctx.state}`);
+          await loadResultSounds();
+          window.setTimeout(() => playResultSound("win"), 700);
+          window.setTimeout(() => playResultSound("lose"), 2600);
+        }).catch(error => {
+          console.error("Test audio failed:", error);
+          setAudioStatus(`test failed (${ctx.state})`, true);
+        });
       } catch (error) {
         console.error("Test audio failed:", error);
-        setAudioStatus("test failed; check console", true);
+        setAudioStatus(`test error: ${error.message}`, true);
       }
     });
     // END AUDIO TEST FUNCTION
