@@ -312,6 +312,13 @@
       <div style="font-size:0.85rem; color:var(--muted);" id="roundStatusText">Waiting for host...</div>
     </div>
     <div class="lock-banner locked" id="statusBanner">Waiting for the teacher to start a question...</div>
+
+    <!-- AUDIO TEST CONTROL: REMOVE THIS ENTIRE BLOCK WHEN FINISHED TESTING. -->
+    <div id="audioTestPanel" style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:8px; background:#1e293b; border:1px dashed #64748b; border-radius:10px;">
+      <button type="button" class="primary" id="testAudioBtn" style="padding:8px 14px; font-size:0.88rem;">Test Win / Lose Sounds</button>
+      <span id="audioStatus" style="font-size:0.78rem; color:#cbd5e1;">Audio: preparing...</span>
+    </div>
+    <!-- END AUDIO TEST CONTROL -->
     <main class="map-shell locked" id="mapShell">
       <img src="Map.jpeg" alt="World Map" id="mapImg" draggable="false" />
     </main>
@@ -373,63 +380,161 @@
     let currentState = { status: "idle", question: null, winnerTeamId: null, standings: [] };
     let currentPins = {};
 
-    // Web Audio API Synthesizers (no external MP3 needed!)
+    // ------------------------------------------------------------
+    // AUDIO SYSTEM
+    // Join / interaction sounds remain generated with Web Audio.
+    // Result sounds load from sounds/win.mp3 and sounds/lose.mp3.
+    // If either MP3 fails or is not ready at reveal time, the
+    // generated Web Audio version is used immediately as a fallback.
+    // ------------------------------------------------------------
     let audioCtx = null;
+    const resultAudioBuffers = { win: null, lose: null };
+    let resultSoundsLoadPromise = null;
+
     function getAudioCtx() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error("Web Audio API is not supported by this browser.");
+      if (!audioCtx) audioCtx = new AudioContextClass();
       return audioCtx;
     }
 
-    function playWinChime() {
-      try {
-        const ctx = getAudioCtx();
-        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
-        notes.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.11);
-          gain.gain.setValueAtTime(0.22, ctx.currentTime + i * 0.11);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.11 + 0.45);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + i * 0.11);
-          osc.stop(ctx.currentTime + i * 0.11 + 0.46);
-        });
-      } catch (e) {}
+    async function unlockAudio() {
+      const ctx = getAudioCtx();
+      if (ctx.state !== "running") await ctx.resume();
+      if (ctx.state !== "running") throw new Error(`Audio context is ${ctx.state}.`);
+      return ctx;
     }
 
-    function playSadHorn() {
+    function setAudioStatus(message, isError = false) {
+      const statusEl = document.getElementById("audioStatus");
+      if (statusEl) {
+        statusEl.textContent = `Audio: ${message}`;
+        statusEl.style.color = isError ? "#fca5a5" : "#bbf7d0";
+      }
+    }
+
+    // Short generated confirmation sound when a student successfully joins.
+    function playJoinSound() {
       try {
         const ctx = getAudioCtx();
-        const steps = [
-          { f: 392.00, t: 0.00, d: 0.28 },
-          { f: 369.99, t: 0.30, d: 0.28 },
-          { f: 349.23, t: 0.60, d: 0.28 },
-          { f: 329.63, t: 0.90, d: 0.85 }
-        ];
-        steps.forEach((s, idx) => {
+        [784, 1046.5].forEach((frequency, index) => {
+          const start = ctx.currentTime + index * 0.09;
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = "sawtooth";
-          const start = ctx.currentTime + s.t;
-          osc.frequency.setValueAtTime(s.f, start);
-          if (idx === steps.length - 1) {
-            osc.frequency.linearRampToValueAtTime(s.f * 0.88, start + s.d);
-          }
-          const filter = ctx.createBiquadFilter();
-          filter.type = "lowpass";
-          filter.frequency.setValueAtTime(1100, start);
-          gain.gain.setValueAtTime(0.16, start);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + s.d);
-          osc.connect(filter);
-          filter.connect(gain);
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.12, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+          osc.connect(gain);
           gain.connect(ctx.destination);
           osc.start(start);
-          osc.stop(start + s.d + 0.02);
+          osc.stop(start + 0.2);
         });
-      } catch (e) {}
+      } catch (error) {
+        console.error("Join confirmation sound failed:", error);
+      }
+    }
+
+    async function loadResultSounds() {
+      if (resultSoundsLoadPromise) return resultSoundsLoadPromise;
+      resultSoundsLoadPromise = (async () => {
+        const ctx = await unlockAudio();
+        const files = { win: "sounds/win.mp3", lose: "sounds/lose.mp3" };
+        const outcomes = await Promise.all(Object.entries(files).map(async ([kind, url]) => {
+          try {
+            const response = await fetch(url, { cache: "force-cache" });
+            if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+            const bytes = await response.arrayBuffer();
+            resultAudioBuffers[kind] = await ctx.decodeAudioData(bytes);
+            return { kind, ok: true };
+          } catch (error) {
+            console.error(`Could not load ${kind} result MP3:`, error);
+            return { kind, ok: false, error };
+          }
+        }));
+        const loaded = outcomes.filter(item => item.ok).length;
+        setAudioStatus(loaded === 2 ? "ready (MP3s loaded)" : `${loaded}/2 MP3s loaded; generated fallback ready`, loaded === 0);
+        return outcomes;
+      })().catch(error => {
+        console.error("Audio initialization failed:", error);
+        setAudioStatus("initialization problem; fallback will be attempted", true);
+        return [];
+      });
+      return resultSoundsLoadPromise;
+    }
+
+    function playGeneratedWinChime() {
+      const ctx = getAudioCtx();
+      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+      notes.forEach((freq, i) => {
+        const start = ctx.currentTime + i * 0.11;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.22, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.46);
+      });
+    }
+
+    function playGeneratedSadHorn() {
+      const ctx = getAudioCtx();
+      const steps = [
+        { f: 392.00, t: 0.00, d: 0.28 },
+        { f: 369.99, t: 0.30, d: 0.28 },
+        { f: 349.23, t: 0.60, d: 0.28 },
+        { f: 329.63, t: 0.90, d: 0.85 }
+      ];
+      steps.forEach((step, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const start = ctx.currentTime + step.t;
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(step.f, start);
+        if (idx === steps.length - 1) osc.frequency.linearRampToValueAtTime(step.f * 0.88, start + step.d);
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(1100, start);
+        gain.gain.setValueAtTime(0.16, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + step.d);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + step.d + 0.02);
+      });
+    }
+
+    function playResultSound(kind) {
+      try {
+        const ctx = getAudioCtx();
+        if (ctx.state !== "running") {
+          // This should normally already be unlocked by the Join Game tap.
+          ctx.resume().catch(error => console.error("Could not resume audio:", error));
+        }
+        const buffer = resultAudioBuffers[kind];
+        if (buffer && ctx.state === "running") {
+          const source = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          source.buffer = buffer;
+          gain.gain.value = 0.9;
+          source.connect(gain);
+          gain.connect(ctx.destination);
+          source.start(0);
+          return "mp3";
+        }
+        if (kind === "win") playGeneratedWinChime();
+        else playGeneratedSadHorn();
+        return "generated fallback";
+      } catch (error) {
+        console.error(`Could not play ${kind} result sound:`, error);
+        return "playback error";
+      }
     }
 
     const joinScreen = document.getElementById("joinScreen");
@@ -478,7 +583,17 @@
       myTeam = selectedTeam;
       if (!playerName || !myTeam) return;
 
-      getAudioCtx();
+      // Unlock audio directly from this user tap (important for iOS Safari).
+      try {
+        await unlockAudio();
+        playJoinSound();
+        setAudioStatus("unlocked; loading result sounds");
+      } catch (error) {
+        console.error("Audio could not be unlocked on Join Game:", error);
+        setAudioStatus("could not unlock yet; use Test Sounds", true);
+      }
+      // Start downloading/decoding result MP3s while the student joins.
+      loadResultSounds();
 
       await push(playersRef, {
         name: playerName,
@@ -496,6 +611,21 @@
 
     dismissModalBtn.addEventListener("click", () => questionModal.classList.remove("open"));
     closeRevealBtn.addEventListener("click", () => revealModal.classList.remove("open"));
+
+    // AUDIO TEST FUNCTION: COMMENT OUT THIS LISTENER (AND THE HTML BLOCK ABOVE) AFTER TESTING.
+    document.getElementById("testAudioBtn").addEventListener("click", async () => {
+      try {
+        await unlockAudio();
+        await loadResultSounds();
+        setAudioStatus("playing test sounds");
+        playResultSound("win");
+        window.setTimeout(() => playResultSound("lose"), 1900);
+      } catch (error) {
+        console.error("Test audio failed:", error);
+        setAudioStatus("test failed; check console", true);
+      }
+    });
+    // END AUDIO TEST FUNCTION
 
     function xyToLatLon(x, y) {
       return {
@@ -573,11 +703,11 @@
 
         if (isNewEvent && !initial) {
           if (isWinner) {
-            playWinChime();
+            playResultSound("win");
             revealBadge.textContent = "WINNER!";
             revealTitle.textContent = "Your team was closest!";
           } else {
-            playSadHorn();
+            playResultSound("lose");
             revealBadge.textContent = "ROUND OVER";
             revealTitle.textContent = "Not quite this time!";
           }
