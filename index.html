@@ -598,6 +598,8 @@
       }
     ];
 
+    const TIE_PIXEL_THRESHOLD = 5; // pixels on the host map
+
     let usedIndices = new Set();
     let currentState = { status: "idle", question: null, winnerTeamId: null, standings: [] };
     let currentPins = {};
@@ -920,26 +922,51 @@
     revealBtn.addEventListener("click", async () => {
       if (!currentState.question || Object.keys(currentPins).length === 0) return;
 
+      const rect = mapShell.getBoundingClientRect();
+      const targetXY = latLonToXY(currentState.question.lat, currentState.question.lon);
+      const targetPxX = (targetXY.x / 100) * rect.width;
+      const targetPxY = (targetXY.y / 100) * rect.height;
+
       const standings = Object.entries(currentPins)
         .map(([teamId, p]) => {
           const team = TEAMS.find(t => t.id === teamId);
           const dist = Math.round(haversineKm(p.lat, p.lon, currentState.question.lat, currentState.question.lon));
-          return { teamId, name: team.name, color: team.color, dist };
-        })
-        .sort((a, b) => a.dist - b.dist);
 
-      const minDist = standings[0].dist;
-      const tied = standings.filter(s => s.dist === minDist).map(s => s.teamId);
+          const pxX = (p.x / 100) * rect.width;
+          const pxY = (p.y / 100) * rect.height;
+          const pixelDistToTarget = Math.hypot(pxX - targetPxX, pxY - targetPxY);
+
+          return { teamId, name: team.name, color: team.color, dist, pxX, pxY, pixelDistToTarget };
+        })
+        .sort((a, b) => a.pixelDistToTarget - b.pixelDistToTarget);
+
+      const closest = standings[0];
+
+      // Include any team that is either:
+      // 1. Within TIE_PIXEL_THRESHOLD px of the closest team's distance to the target (equidistant), OR
+      // 2. Within TIE_PIXEL_THRESHOLD px of the closest team's pin itself
+      const tied = standings
+        .filter(s => {
+          const distDiff = Math.abs(s.pixelDistToTarget - closest.pixelDistToTarget);
+          const pinGap = Math.hypot(s.pxX - closest.pxX, s.pxY - closest.pxY);
+          return distDiff <= TIE_PIXEL_THRESHOLD || pinGap <= TIE_PIXEL_THRESHOLD;
+        })
+        .map(s => s.teamId);
+
+      // Keep Firebase standings payload clean (without extra pixel helper fields)
+      const cleanStandings = standings.map(({ teamId, name, color, dist }) => ({
+        teamId, name, color, dist
+      }));
 
       if (tied.length > 1) {
-        await beginTie(tied, standings);
+        await beginTie(tied, cleanStandings);
       } else {
-        const winner = standings[0];
+        const winner = cleanStandings[0];
         await update(scoresRef, { [winner.teamId]: (currentScores[winner.teamId] || 0) + 1 });
         await update(stateRef, {
           status: "revealed",
           winnerTeamId: winner.teamId,
-          standings,
+          standings: cleanStandings,
           updatedAt: Date.now()
         });
       }
