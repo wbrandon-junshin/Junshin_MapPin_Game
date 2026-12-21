@@ -623,7 +623,7 @@
       qrImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent(clean)}`;
     }
 
-    const defaultStudentUrl = new URL("student_2.html", window.location.href).href;
+    const defaultStudentUrl = new URL("student.html", window.location.href).href;
     studentUrlInput.value = defaultStudentUrl;
     setQrUrl(defaultStudentUrl);
 
