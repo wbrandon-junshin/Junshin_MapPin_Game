@@ -122,6 +122,19 @@
 
     button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
+    button.success {
+      background: #16a34a;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button.success:disabled { opacity: 0.45; cursor: not-allowed; }
+
     /* Game Screen */
     #gameScreen {
       width: 100%;
@@ -270,6 +283,14 @@
       box-shadow: 0 25px 60px rgba(0,0,0,0.65);
     }
 
+    .modal.battle {
+      background: radial-gradient(circle, #fef08a, #f97316 70%, #dc2626 100%);
+      border: 4px solid #1e293b;
+      color: #0f172a;
+    }
+
+    .modal.battle p { color: #1e293b; font-weight: 600; }
+
     .category-badge {
       display: inline-block;
       background: #0ea5e922;
@@ -285,6 +306,32 @@
 
     .modal h2 { font-size: 1.35rem; margin-bottom: 10px; }
     .modal p { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+
+    /* RSP Hand Options */
+    .hand-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .hand-options button {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 3px solid #1e293b;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 800;
+      min-height: 92px;
+      cursor: pointer;
+    }
+
+    .hand-options button.selected {
+      border-color: #f59e0b;
+      background: #fef08a;
+    }
+
+    .hand-options button:disabled { cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -345,9 +392,33 @@
     </div>
   </div>
 
+  <!-- Tie-Breaker Ready Modal -->
+  <div class="modal-backdrop" id="studentBattle">
+    <div class="modal battle">
+      <h2>⚔ GET READY FOR BATTLE! ⚔</h2>
+      <p>Your team tied for closest! Get ready for Rock, Paper, Scissors.</p>
+      <p id="studentReadyState"></p>
+      <button class="success" id="readyBtn">WE'RE READY!</button>
+    </div>
+  </div>
+
+  <!-- Rock, Paper, Scissors Modal -->
+  <div class="modal-backdrop" id="rspModal">
+    <div class="modal">
+      <h2>Rock, Paper, Scissors!</h2>
+      <p id="rspCountdown" style="font-size:1.5rem; font-weight:800; color:var(--gold);">10</p>
+      <div class="hand-options">
+        <button type="button" data-choice="rock">✊<br/>ROCK</button>
+        <button type="button" data-choice="paper">✋<br/>PAPER</button>
+        <button type="button" data-choice="scissors">✌<br/>SCISSORS</button>
+      </div>
+      <p id="rspStatus">Choose once. Your choice is locked.</p>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, get, update, push, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAM174KX3SNOxPvJQEGumdxICYfSlwdUq0",
@@ -365,6 +436,7 @@
     const stateRef = ref(db, "pin_map_game/state");
     const pinsRef = ref(db, "pin_map_game/pins");
     const playersRef = ref(db, "pin_map_game/players");
+    const tieRef = ref(db, "pin_map_game/tiebreaker");
 
     const TEAMS = [
       { id: "red", name: "Red Team", color: "#ef4444" },
@@ -380,13 +452,10 @@
     let lastUpdatedAt = 0;
     let currentState = { status: "idle", question: null, winnerTeamId: null, standings: [] };
     let currentPins = {};
+    let currentTie = null;
 
     // ------------------------------------------------------------
     // AUDIO SYSTEM
-    // Join / interaction sounds remain generated with Web Audio.
-    // Result sounds load from sounds/win.mp3 and sounds/lose.mp3.
-    // If either MP3 fails or is not ready at reveal time, the
-    // generated Web Audio version is used immediately as a fallback.
     // ------------------------------------------------------------
     let audioCtx = null;
     const resultAudioBuffers = { win: null, lose: null };
@@ -414,7 +483,6 @@
       }
     }
 
-    // Short generated confirmation sound when a student successfully joins.
     function playJoinSound() {
       try {
         const ctx = getAudioCtx();
@@ -467,7 +535,7 @@
 
     function playGeneratedWinChime() {
       const ctx = getAudioCtx();
-      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+      const notes = [523.25, 659.25, 783.99, 1046.50];
       notes.forEach((freq, i) => {
         const start = ctx.currentTime + i * 0.11;
         const osc = ctx.createOscillator();
@@ -515,7 +583,6 @@
       try {
         const ctx = getAudioCtx();
         if (ctx.state !== "running") {
-          // This should normally already be unlocked by the Join Game tap.
           ctx.resume().catch(error => console.error("Could not resume audio:", error));
         }
         const buffer = resultAudioBuffers[kind];
@@ -557,6 +624,12 @@
     const revealTitle = document.getElementById("revealTitle");
     const revealDetails = document.getElementById("revealDetails");
     const closeRevealBtn = document.getElementById("closeRevealBtn");
+    const studentBattle = document.getElementById("studentBattle");
+    const studentReadyState = document.getElementById("studentReadyState");
+    const readyBtn = document.getElementById("readyBtn");
+    const rspModal = document.getElementById("rspModal");
+    const rspCountdown = document.getElementById("rspCountdown");
+    const rspStatus = document.getElementById("rspStatus");
 
     function updateJoinBtn() {
       joinBtn.disabled = !(playerNameInput.value.trim().length > 0 && selectedTeam);
@@ -584,7 +657,6 @@
       myTeam = selectedTeam;
       if (!playerName || !myTeam) return;
 
-      // Unlock audio directly from this user tap (important for iOS Safari).
       try {
         await unlockAudio();
         playJoinSound();
@@ -593,7 +665,6 @@
         console.error("Audio could not be unlocked on Join Game:", error);
         setAudioStatus("could not unlock yet; use Test Sounds", true);
       }
-      // Start downloading/decoding result MP3s while the student joins.
       loadResultSounds();
 
       await push(playersRef, {
@@ -608,19 +679,16 @@
       gameScreen.style.display = "flex";
       playerBadge.innerHTML = `<span class="dot" style="--team-color:${myTeam.color}"></span> ${playerName} (${myTeam.name})`;
       syncUI(true);
+      renderTieUI();
     });
 
     dismissModalBtn.addEventListener("click", () => questionModal.classList.remove("open"));
     closeRevealBtn.addEventListener("click", () => revealModal.classList.remove("open"));
 
-    // iPad/iPhone audio unlock: resume the AudioContext AND start a tone
-    // synchronously inside this button's tap, before any await or network work.
     document.getElementById("enableAudioBtn").addEventListener("click", () => {
       try {
         const ctx = getAudioCtx();
         const resumePromise = ctx.resume();
-
-        // Start a short, quiet tone immediately within the trusted user gesture.
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = "sine";
@@ -647,8 +715,6 @@
       }
     });
 
-    // AUDIO TEST FUNCTION: COMMENT OUT THIS LISTENER (AND THE HTML BLOCK ABOVE) AFTER TESTING.
-    // The first test tone is also started synchronously from the button tap.
     document.getElementById("testAudioBtn").addEventListener("click", () => {
       try {
         const ctx = getAudioCtx();
@@ -680,7 +746,6 @@
         setAudioStatus(`test error: ${error.message}`, true);
       }
     });
-    // END AUDIO TEST FUNCTION
 
     function xyToLatLon(x, y) {
       return {
@@ -700,7 +765,7 @@
       mapShell.querySelectorAll(".pin, .target-pin").forEach(el => el.remove());
 
       Object.entries(currentPins).forEach(([teamId, p]) => {
-        if (currentState.status !== "revealed" && myTeam && teamId !== myTeam.id) return;
+        if (!["revealed", "tie-preparing", "rsp"].includes(currentState.status) && myTeam && teamId !== myTeam.id) return;
         const team = TEAMS.find(t => t.id === teamId);
         if (!team) return;
         const pinEl = document.createElement("div");
@@ -714,7 +779,7 @@
         mapShell.appendChild(pinEl);
       });
 
-      if (currentState.status === "revealed" && currentState.question) {
+      if (["revealed", "tie-preparing", "rsp"].includes(currentState.status) && currentState.question) {
         const target = latLonToXY(currentState.question.lat, currentState.question.lon);
         const tEl = document.createElement("div");
         tEl.className = "target-pin";
@@ -727,6 +792,59 @@
         mapShell.appendChild(tEl);
       }
     }
+
+    function renderTieUI() {
+      if (!joined || !myTeam) return;
+      const inTie = !!currentTie && currentTie.teams?.includes(myTeam.id);
+
+      studentBattle.classList.toggle("open", inTie && currentTie.phase === "preparing");
+      if (inTie && currentTie.phase === "preparing") {
+        const ready = !!currentTie.readiness?.[myTeam.id];
+        readyBtn.disabled = ready;
+        studentReadyState.textContent = ready
+          ? "Your team is ready! Waiting for the other team…"
+          : "Tap WE'RE READY! when your team is ready.";
+      }
+
+      rspModal.classList.toggle("open", inTie && currentTie.phase === "rsp");
+      if (inTie && currentTie.phase === "rsp") {
+        const left = Math.max(0, Math.ceil((currentTie.deadline - Date.now()) / 1000));
+        rspCountdown.textContent = left;
+        const chosen = !!currentTie.choices?.[myTeam.id];
+        rspStatus.textContent = left === 0
+          ? "Time is up. Waiting for results."
+          : (chosen ? `Locked: ${currentTie.choices[myTeam.id]}` : "Choose once. Your choice is locked.");
+        document.querySelectorAll("[data-choice]").forEach(b => {
+          b.disabled = chosen || Date.now() >= currentTie.deadline;
+          b.classList.toggle("selected", currentTie.choices?.[myTeam.id] === b.dataset.choice);
+          b.style.opacity = chosen && currentTie.choices[myTeam.id] !== b.dataset.choice ? ".35" : "1";
+        });
+      }
+    }
+
+    readyBtn.addEventListener("click", async () => {
+      if (!myTeam) return;
+      const snap = await get(tieRef);
+      const tie = snap.val();
+      if (!tie || tie.phase !== "preparing" || !tie.teams.includes(myTeam.id)) return;
+      await set(ref(db, `pin_map_game/tiebreaker/readiness/${myTeam.id}`), true);
+      const fresh = (await get(tieRef)).val();
+      if (fresh?.teams.every(id => id === myTeam.id || fresh.readiness?.[id])) {
+        const deadline = Date.now() + 10000;
+        await update(tieRef, { phase: "rsp", choices: {}, deadline, round: fresh.round || 1 });
+        await update(stateRef, { status: "rsp", updatedAt: Date.now() });
+      }
+    });
+
+    document.querySelectorAll("[data-choice]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (!myTeam) return;
+        const snap = await get(tieRef);
+        const tie = snap.val();
+        if (!tie || tie.phase !== "rsp" || Date.now() > tie.deadline) return;
+        await runTransaction(ref(db, `pin_map_game/tiebreaker/choices/${myTeam.id}`), v => v || btn.dataset.choice);
+      });
+    });
 
     function syncUI(initial = false) {
       if (!joined) return;
@@ -746,6 +864,13 @@
           modalQuestion.textContent = currentState.question.question;
           questionModal.classList.add("open");
         }
+      } else if (status === "tie-preparing" || status === "rsp") {
+        questionModal.classList.remove("open");
+        revealModal.classList.remove("open");
+        mapShell.classList.add("locked");
+        statusBanner.classList.add("locked");
+        statusBanner.textContent = "Tie-breaker in progress! Rock, Paper, Scissors!";
+        roundStatusText.textContent = "Tie-breaker";
       } else if (status === "revealed") {
         questionModal.classList.remove("open");
         mapShell.classList.add("locked");
@@ -760,7 +885,7 @@
           if (isWinner) {
             playResultSound("win");
             revealBadge.textContent = "WINNER!";
-            revealTitle.textContent = "Your team was closest!";
+            revealTitle.textContent = "Your team won the round!";
           } else {
             playResultSound("lose");
             revealBadge.textContent = "ROUND OVER";
@@ -806,6 +931,17 @@
       currentPins = snap.val() || {};
       renderMap();
     });
+
+    onValue(tieRef, (snap) => {
+      currentTie = snap.val() || null;
+      renderTieUI();
+    });
+
+    setInterval(() => {
+      if (currentTie?.phase === "rsp") {
+        renderTieUI();
+      }
+    }, 500);
   </script>
 </body>
 </html>
